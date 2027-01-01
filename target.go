@@ -61,6 +61,9 @@ func (t *target) apply(ctx context.Context, c secrets.Client, action string) err
 	if err != nil {
 		return errors.New("invalid secret ID")
 	}
+	if (action == "create" || action == "update") && (t.Position < 0 || t.Plan == nil || !validReference(t.Backend, t.Reference)) {
+		return errors.New("invalid target configuration")
+	}
 	pos := int(t.Position)
 	if action == "create" {
 		list, err := c.ListTargets(ctx, parent)
@@ -93,7 +96,7 @@ func (t *target) apply(ctx context.Context, c secrets.Client, action string) err
 			return errors.New("target has no provisioning configuration")
 		}
 		t.Position, t.Backend, t.Reference = int64(v.Position), v.Backend, nil
-		if json.Unmarshal(v.Reference, &t.Reference) != nil {
+		if json.Unmarshal(v.Reference, &t.Reference) != nil || !validReference(t.Backend, t.Reference) {
 			return errors.New("unsupported reference")
 		}
 		p := t.Plan

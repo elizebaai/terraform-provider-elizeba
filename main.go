@@ -48,13 +48,22 @@ type session struct {
 	api secrets.Client
 }
 
+type Config struct {
+	Endpoint string
+	Token    string
+}
+
+func (cfg Config) valid() bool {
+	u, err := url.Parse(cfg.Endpoint)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && cfg.Token != ""
+}
+
 func (*elizeba) Configure(_ context.Context, _ provider.ConfigureRequest, r *provider.ConfigureResponse) {
-	host, token := os.Getenv("ELIZEBA_ENDPOINT"), os.Getenv("ELIZEBA_TOKEN")
-	u, err := url.Parse(host)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || token == "" {
+	cfg := Config{Endpoint: os.Getenv("ELIZEBA_ENDPOINT"), Token: os.Getenv("ELIZEBA_TOKEN")}
+	if !cfg.valid() {
 		r.Diagnostics.AddError("Missing or invalid credentials", "Set ELIZEBA_ENDPOINT to an HTTPS base URL and ELIZEBA_TOKEN to an access token.")
 		return
 	}
-	transport := resty.New().SetBaseURL(host).SetTimeout(30 * time.Second).SetRedirectPolicy(resty.RedirectNoPolicy()).SetRetryCount(0).SetResponseBodyLimit(4 << 20)
-	r.ResourceData = &session{api: secrets.NewClientFromResty(transport, token)}
+	transport := resty.New().SetBaseURL(cfg.Endpoint).SetTimeout(30 * time.Second).SetRedirectPolicy(resty.RedirectNoPolicy()).SetRetryCount(0).SetResponseBodyLimit(4 << 20)
+	r.ResourceData = &session{api: secrets.NewClientFromResty(transport, cfg.Token)}
 }

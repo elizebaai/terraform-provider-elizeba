@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/elizebaai/elizeba-go/secrets"
@@ -112,4 +113,64 @@ func TestCatalog(t *testing.T) {
 	s := &session{api: secrets.NewClientFromResty(transport, "synthetic")}
 	lifecycle(t, &catalog[secret]{name: "secret", client: s}, secret{Name: "example", Kind: "api_key", Policy: &policy{Timezone: "UTC", Status: "active"}})
 	lifecycle(t, &catalog[target]{name: "secret_target", client: s}, target{SecretID: id, Backend: "secret_manager", Reference: map[string]string{"path": "gsm/test"}, Position: 1, Plan: &provisioning{Kind: "import-primary"}})
+}
+
+func TestRefreshConflictAndRemoval(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000001"
+	var missing atomic.Bool
+	var writes atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if missing.Load() {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method == "GET" {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("ETag", `"9"`)
+			_, _ = w.Write([]byte(`{"id":"` + id + `","name":"drift","kind":"api_key"}`))
+			return
+		}
+		writes.Add(1)
+		if r.Method != "PATCH" || r.Header.Get("If-Match") != `"9"` {
+			t.Error("wrong mutation")
+		}
+		http.Error(w, "synthetic-private-detail", 412)
+	}))
+	defer srv.Close()
+	transport := resty.NewWithClient(srv.Client()).SetBaseURL(srv.URL)
+	defer func() { _ = transport.Close() }()
+	c := &catalog[secret]{name: "secret", client: &session{api: secrets.NewClientFromResty(transport, "synthetic")}}
+	ctx := t.Context()
+	var sc resource.SchemaResponse
+	c.Schema(ctx, resource.SchemaRequest{}, &sc)
+	state := tfsdk.State{Schema: sc.Schema}
+	if d := state.Set(ctx, secret{ID: id, Name: "original", Kind: "api_key"}); d.HasError() {
+		t.Fatal(d)
+	}
+	r := resource.ReadResponse{State: state}
+	c.Read(ctx, resource.ReadRequest{State: state}, &r)
+	var got secret
+	if r.Diagnostics.HasError() || r.State.Get(ctx, &got).HasError() || got.Name != "drift" {
+		t.Fatal("missed drift")
+	}
+	u := resource.UpdateResponse{State: r.State}
+	c.Update(ctx, resource.UpdateRequest{State: r.State, Plan: tfsdk.Plan{Schema: sc.Schema, Raw: state.Raw}}, &u)
+	if !u.Diagnostics.HasError() || u.Diagnostics[0].Detail() != "catalog request failed (HTTP 412)" || writes.Load() != 1 || !u.State.Raw.Equal(r.State.Raw) {
+		t.Fatal(u.Diagnostics)
+	}
+	missing.Store(true)
+	c.Read(ctx, resource.ReadRequest{State: state}, &r)
+	if r.Diagnostics.HasError() || !r.State.Raw.IsNull() {
+		t.Fatal("stale state")
+	}
+}
+func TestTargetReference(t *testing.T) {
+	for _, ref := range []map[string]string{{"value": "synthetic"}, {"path": "x", "token": "synthetic"}, {"path": "https://example.invalid"}} {
+		if validReference("onepassword", ref) {
+			t.Fatal("accepted invalid reference")
+		}
+	}
+	if !validReference("github", map[string]string{"repository": "example/repo", "name": "EXAMPLE"}) {
+		t.Fatal("rejected repository reference")
+	}
 }

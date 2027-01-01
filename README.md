@@ -11,3 +11,23 @@ Build with `go build .` and test with `go test ./...`. See [the example](example
 - Writes are serialized within each provider instance. Each mutation reads a fresh ETag before submitting the change. On conflict, refresh and re-plan. Concurrent external writes before this read can change the plan assumptions.
 
 Before publication, release the SDK, pin the released SDK version, verify the registry namespace, review documentation and run acceptance tests against a dedicated fixture API. Publish versioned, signed release archives only after the signing identity is registered.
+
+## Release checklist
+
+1. Pin a reviewed SDK semantic version, run the tests and validate the
+   [provider docs](docs/index.md) and example. Rehearse without signing
+   with `goreleaser release --snapshot --clean --skip=sign,publish --parallelism 1`.
+2. Confirm control of the elizebaai namespace and register the public
+   signing key with the [Registry](https://developer.hashicorp.com/terraform/registry/providers/publishing).
+   Protect version tags and require approval for the registry-signing
+   environment. Use an ephemeral isolated runner group restricted to the
+   reviewed release workflow, with GPG backed by an external signing agent.
+   Never attach a general signing runner to public pull requests.
+3. Set SIGNING_FINGERPRINT in that environment. Enable RELEASE_ENABLED only
+   after review. Once the release workflow is installed, dispatch it on an approved vX.Y.Z tag
+   from main. It creates a draft. Verify all six downloaded ZIPs and the
+   protocol 6 manifest with `sha256sum -c *_SHA256SUMS`. Verify the detached
+   binary signature against the registered fingerprint before publishing.
+4. Publish the reviewed GitHub release manually and connect the provider
+   repository to the Registry. Check Registry ingestion and installation
+   from a clean Terraform directory. Disable the release gate on failure.
