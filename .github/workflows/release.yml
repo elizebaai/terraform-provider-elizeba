@@ -1,0 +1,77 @@
+name: Prepare signed Registry draft
+on: workflow_dispatch
+permissions:
+  contents: read
+env:
+  GOWORK: "off"
+  GOFLAGS: -p=1
+jobs:
+  verify:
+    if: github.ref_type == 'tag' && github.ref_protected && vars.RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - run: |
+          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          [[ $(go list -m -f '{{if not .Replace}}{{.Version}}{{end}}' github.com/elizebaai/elizeba-go) =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          go test -mod=readonly ./...
+  draft:
+    needs: verify
+    environment: registry-signing
+    runs-on: [self-hosted, registry-signing]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a
+        with:
+          version: v2.13.1
+          args: release --clean --skip=publish --parallelism 1
+        env:
+          SIGNING_FINGERPRINT: ${{ vars.SIGNING_FINGERPRINT }}
+      - name: Verify the signed Registry bundle before upload
+        env:
+          SIGNING_FINGERPRINT: ${{ vars.SIGNING_FINGERPRINT }}
+        run: |
+          set -euo pipefail
+          cd dist
+          prefix="terraform-provider-elizeba_${GITHUB_REF_NAME#v}"
+          cp ../terraform-registry-manifest.json "${prefix}_manifest.json"
+          sums="${prefix}_SHA256SUMS"
+          [[ $SIGNING_FINGERPRINT =~ ^[A-F0-9]{40}$ ]]
+          gpg --batch --status-fd 1 --verify "$sums.sig" "$sums" |
+            awk -v key="$SIGNING_FINGERPRINT" '$2=="VALIDSIG" && ($3==key || $NF==key) {ok=1} END {exit !ok}'
+          printf '%s\n' "${prefix}"_{darwin,linux,windows}_{amd64,arm64}.zip "${prefix}_manifest.json" |
+            LC_ALL=C sort | diff - <(awk '{print $2}' "$sums" | LC_ALL=C sort)
+          sha256sum --strict -c "$sums"
+      - id: publisher
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          client-id: ${{ vars.TERRAFORM_PUBLISHER_CLIENT_ID }}
+          private-key: ${{ secrets.TERRAFORM_PUBLISHER_PRIVATE_KEY }}
+          owner: elizebaai
+          repositories: terraform-provider-elizeba
+          permission-contents: write
+      - name: Upload only verified assets to a draft
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          cd dist
+          prefix="terraform-provider-elizeba_${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --title "$GITHUB_REF_NAME" \
+            "${prefix}"_{darwin,linux,windows}_{amd64,arm64}.zip \
+            "${prefix}_manifest.json" "${prefix}_SHA256SUMS" "${prefix}_SHA256SUMS.sig"
