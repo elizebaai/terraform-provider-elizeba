@@ -1,8 +1,8 @@
 # Elizeba Terraform provider
 
-Development preview under Apache-2.0. This build pins [Go SDK v0.1.0](https://github.com/elizebaai/elizeba-go/tree/v0.1.0). The provider is not yet available through the Terraform Registry.
+Development preview under Apache-2.0. This preview pins a [Go SDK revision](https://github.com/elizebaai/elizeba-go/commit/56cae7a8905c7c42cfca24b1a79c8eaa1d1887a5) for review. Release builds require a tagged SDK.
 
-Set `ELIZEBA_ENDPOINT` to the HTTPS platform API base URL and supply `ELIZEBA_TOKEN` via the environment. The identity needs platform rotation management permission. Use only a trusted endpoint. Never put credential values in the catalog, Terraform configuration, plans or state.
+See [authentication](docs/index.md#authentication) for browser login, machine credentials and explicit bearer tokens. Keep credentials outside Terraform configuration, plans and state.
 
 Build with `go build .` and test with `go test ./...`. See [the example](examples/main.tf). The provider manages configuration only. It never submits values, requests provisioning or triggers rotations.
 
