@@ -1,6 +1,6 @@
 # Elizeba Terraform provider
 
-Development preview under Apache-2.0. This build pins a public commit of the [Go SDK](https://github.com/elizebaai/elizeba-go). The provider is not yet available through the Terraform Registry.
+Development preview under Apache-2.0. This build pins [Go SDK v0.1.0](https://github.com/elizebaai/elizeba-go/tree/v0.1.0). The provider is not yet available through the Terraform Registry.
 
 Set `ELIZEBA_ENDPOINT` to the HTTPS platform API base URL and supply `ELIZEBA_TOKEN` via the environment. The identity needs platform rotation management permission. Use only a trusted endpoint. Never put credential values in the catalog, Terraform configuration, plans or state.
 
@@ -10,7 +10,7 @@ Build with `go build .` and test with `go test ./...`. See [the example](example
 - `elizeba_secret_target` manages the parent ID, backend, reference, position and provisioning. Import as `secret_uuid/target_uuid`. Set dependencies to ensure creation in order. Verification settings are preserved and remain outside this preview. Removing a target disables it. The API can refuse deletion of the last active primary. Review destruction plans carefully.
 - Writes are serialized within each provider instance. Each mutation reads a fresh ETag before submitting the change. On conflict, refresh and re-plan. Concurrent external writes before this read can change the plan assumptions.
 
-Before publication, release the SDK, pin the released SDK version, verify the registry namespace, review documentation and run acceptance tests against a dedicated fixture API. Publish versioned, signed release archives only after the signing identity is registered.
+Before publication, verify the registry namespace, review documentation and run acceptance tests against a dedicated fixture API. Publish versioned, signed release archives only after the signing identity is registered.
 
 ## Release checklist
 
@@ -20,14 +20,17 @@ Before publication, release the SDK, pin the released SDK version, verify the re
 2. Confirm control of the elizebaai namespace and register the public
    signing key with the [Registry](https://developer.hashicorp.com/terraform/registry/providers/publishing).
    Protect version tags and require approval for the registry-signing
-   environment. Use an ephemeral isolated runner group restricted to the
-   reviewed release workflow, with GPG backed by an external signing agent.
-   Never attach a general signing runner to public pull requests.
-3. Set SIGNING_FINGERPRINT to the uppercase 40-character signing fingerprint
-   in that environment. Configure TERRAFORM_PUBLISHER_CLIENT_ID and the
+   environment. Review the tag commit and build before approving the job.
+   A GitHub-hosted runner builds unsigned archives. A fresh runner downloads
+   the artifact by ID and verifies the six archives, manifest and checksums
+   without checking out or running provider code.
+3. Set SIGNING_FINGERPRINT to the registered uppercase 40-character fingerprint.
+   Store the armored, passphrase-protected signing key in GPG_PRIVATE_KEY and
+   its passphrase in GPG_PASSPHRASE in the protected environment. Only the
+   signing step receives both. It removes its temporary keyring before the
+   publisher runs. Configure TERRAFORM_PUBLISHER_CLIENT_ID and the
    TERRAFORM_PUBLISHER_PRIVATE_KEY environment secret for an App with
-   Contents write on this repository alone. Keep signing and publishing
-   credentials separate. The runner needs GPG, GitHub CLI and GNU coreutils.
+   Contents write on this repository alone.
    Enable the RELEASE_ENABLED repository variable only after review.
    Dispatch the release workflow on a protected vX.Y.Z tag from main. It creates a draft. Verify all six downloaded ZIPs and the
    protocol 6 manifest with `sha256sum -c *_SHA256SUMS`. Verify the detached
