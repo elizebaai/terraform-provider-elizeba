@@ -19,8 +19,11 @@ Before publication, verify the registry namespace, review documentation and run 
    with `goreleaser release --snapshot --clean --skip=sign,publish --parallelism 1`.
 2. Confirm control of the elizebaai namespace and register the public
    signing key with the [Registry](https://developer.hashicorp.com/terraform/registry/providers/publishing).
-   Protect version tags and require approval for the registry-signing
-   environment. Review the tag commit and build before approving the job.
+   Require pull requests and passing tests on main. Protect version tags
+   against updates and deletion and restrict who can create them. Before
+   removing the reviewer, restrict the registry-signing environment to
+   the main branch alone, remove all tag patterns, and audit workflows
+   that can access it. Keep the release gate off during the transition.
    A GitHub-hosted runner builds unsigned archives. A fresh runner downloads
    the artifact by ID and verifies the six archives, manifest and checksums
    without checking out or running provider code.
@@ -32,7 +35,10 @@ Before publication, verify the registry namespace, review documentation and run 
    TERRAFORM_PUBLISHER_PRIVATE_KEY environment secret for an App with
    Contents write on this repository alone.
    Enable the RELEASE_ENABLED repository variable only after review.
-   Dispatch the release workflow on a protected vX.Y.Z tag from main. It creates a draft. Verify all six downloaded ZIPs and the
+   Push a protected vX.Y.Z tag at the current main commit. A successful
+   tag run of Go tests triggers the default branch workflow. It rebuilds
+   from the same commit, checks the tag again and signs automatically.
+   It creates a draft only. Verify all six downloaded ZIPs and the
    protocol 6 manifest with `sha256sum -c *_SHA256SUMS`. Verify the detached
    binary signature against the registered fingerprint before publishing.
 4. Publish the reviewed GitHub release manually and connect the provider
