@@ -30,6 +30,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Require a tested tag at the protected main revision
+        env:
+          RELEASE_ACTOR_ID: ${{ vars.RELEASE_ACTOR_ID }}
+          PUSH_ACTOR_ID: ${{ github.event.workflow_run.actor.id }}
         run: bash .github/scripts/release-ref.sh
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:

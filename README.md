@@ -1,6 +1,6 @@
 # Elizeba Terraform provider
 
-Development preview under Apache-2.0. This preview pins a [Go SDK revision](https://github.com/elizebaai/elizeba-go/commit/56cae7a8905c7c42cfca24b1a79c8eaa1d1887a5) for review. Release builds require a tagged SDK.
+The provider uses [Go SDK v0.2.0](https://github.com/elizebaai/elizeba-go/tree/v0.2.0) and is licensed under Apache-2.0. WorkOS Connect is available alongside explicit bearer tokens.
 
 See [authentication](docs/index.md#authentication) for browser login, machine credentials and explicit bearer tokens. Keep credentials outside Terraform configuration, plans and state.
 
@@ -35,7 +35,9 @@ Before publication, verify the registry namespace, review documentation and run 
    TERRAFORM_PUBLISHER_PRIVATE_KEY environment secret for an App with
    Contents write on this repository alone.
    Enable the RELEASE_ENABLED repository variable only after review.
-   Push a protected vX.Y.Z tag at the current main commit. A successful
+   Set RELEASE_ACTOR_ID as a repository variable to the numeric GitHub user
+   ID of the authorized tag publisher. An unset or mismatched ID stops signing.
+   Push a protected vX.Y.Z tag at the current main commit using that identity. A successful
    tag run of Go tests triggers the default branch workflow. It rebuilds
    from the same commit, checks the tag again and signs automatically.
    It creates a draft only. Verify all six downloaded ZIPs and the
