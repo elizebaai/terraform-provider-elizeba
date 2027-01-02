@@ -1,13 +1,26 @@
 name: Prepare signed Registry draft
-on: workflow_dispatch
+on:
+  workflow_run:
+    workflows: ["Go tests"]
+    types: [completed]
+concurrency:
+  group: provider-release-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
 permissions:
   contents: read
 env:
+  RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+  TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
   GOWORK: "off"
   GOFLAGS: -p=1
 jobs:
   verify:
-    if: github.ref_type == 'tag' && github.ref_protected && vars.RELEASE_ENABLED == 'true'
+    if: >-
+      vars.RELEASE_ENABLED == 'true' && github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/test.yml' &&
+      startsWith(github.event.workflow_run.head_branch, 'v')
     runs-on: ubuntu-latest
     outputs:
       artifact: ${{ steps.bundle.outputs.artifact-id }}
@@ -16,13 +29,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Require a tested tag at the protected main revision
+        run: bash .github/scripts/release-ref.sh
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version-file: go.mod
+          cache: false
       - run: |
           set -euo pipefail
-          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          git merge-base --is-ancestor HEAD origin/main
           [[ $(go list -m -f '{{if not .Replace}}{{.Version}}{{end}}' github.com/elizebaai/elizeba-go) =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           go test -mod=readonly ./...
       - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a
@@ -32,7 +46,7 @@ jobs:
       - name: Stage unsigned Registry assets
         run: |
           set -euo pipefail
-          prefix="terraform-provider-elizeba_${GITHUB_REF_NAME#v}"
+          prefix="terraform-provider-elizeba_${RELEASE_TAG#v}"
           mkdir bundle
           cp dist/"${prefix}"_{darwin,linux,windows}_{amd64,arm64}.zip bundle/
           cp terraform-registry-manifest.json "bundle/${prefix}_manifest.json"
@@ -54,11 +68,18 @@ jobs:
           artifact-ids: ${{ needs.verify.outputs.artifact }}
           merge-multiple: true
           path: dist
+      - name: Recheck the tag and main before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$RELEASE_TAG" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/heads/main" --jq .sha)" = "$GITHUB_SHA"
       - name: Verify the exact Registry asset set
         run: |
           set -euo pipefail
           cd dist
-          prefix="terraform-provider-elizeba_${GITHUB_REF_NAME#v}"
+          prefix="terraform-provider-elizeba_${RELEASE_TAG#v}"
           sums="${prefix}_SHA256SUMS"
           files=("${prefix}"_{darwin,linux,windows}_{amd64,arm64}.zip "${prefix}_manifest.json")
           printf '%s\n' "${files[@]}" "$sums" | LC_ALL=C sort |
@@ -82,7 +103,7 @@ jobs:
           export GNUPGHOME
           trap 'gpgconf --kill gpg-agent || true; rm -rf "$GNUPGHOME"' EXIT
           cd dist
-          sums="terraform-provider-elizeba_${GITHUB_REF_NAME#v}_SHA256SUMS"
+          sums="terraform-provider-elizeba_${RELEASE_TAG#v}_SHA256SUMS"
           printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
           unset GPG_PRIVATE_KEY
           printf '%s\n' "$GPG_PASSPHRASE" |
@@ -104,10 +125,10 @@ jobs:
           GH_TOKEN: ${{ steps.publisher.outputs.token }}
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$RELEASE_TAG" --jq .sha)" = "$GITHUB_SHA"
           cd dist
-          prefix="terraform-provider-elizeba_${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --draft --title "$GITHUB_REF_NAME" \
+          prefix="terraform-provider-elizeba_${RELEASE_TAG#v}"
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --title "$RELEASE_TAG" \
             "${prefix}"_{darwin,linux,windows}_{amd64,arm64}.zip \
             "${prefix}_manifest.json" "${prefix}_SHA256SUMS" "${prefix}_SHA256SUMS.sig"
