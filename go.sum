@@ -6,8 +6,8 @@ github.com/danieljoos/wincred v1.2.3 h1:v7dZC2x32Ut3nEfRH+vhoZGvN72+dQ/snVXo/vMF
 github.com/danieljoos/wincred v1.2.3/go.mod h1:6qqX0WNrS4RzPZ1tnroDzq9kY3fu1KwE7MRLQK4X0bs=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
-github.com/elizebaai/elizeba-go v0.1.1-0.20270102024401-56cae7a8905c h1:WxDwHrtvjYIADDr5o2LZ9OjsjwYzsZ2PCzatIUB2Pbk=
-github.com/elizebaai/elizeba-go v0.1.1-0.20270102024401-56cae7a8905c/go.mod h1:f3uhXprF3N5LKZ7hhfsb9wv2vTeUbmyrifkfJZiO40A=
+github.com/elizebaai/elizeba-go v0.2.0 h1:cSHnEsnw0TL79sUIUnmByrBijEmK0q7gNOYirjDLe38=
+github.com/elizebaai/elizeba-go v0.2.0/go.mod h1:f3uhXprF3N5LKZ7hhfsb9wv2vTeUbmyrifkfJZiO40A=
 github.com/fatih/color v1.13.0/go.mod h1:kLAiJbzzSOZDVNGyDpeOxJ47H46qBXwg5ILebYFFOfk=
 github.com/fatih/color v1.18.0 h1:S8gINlzdQ840/4pfAwic/ZE0djQEH3wM94VfqLTZcOM=
 github.com/fatih/color v1.18.0/go.mod h1:4FelSpRwEGDpQ12mAdzqdOukCy4u8WUtOY6lkT/6HfU=

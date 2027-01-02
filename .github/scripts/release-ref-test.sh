@@ -6,6 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 git init -q -b main
 git -c user.name=test -c user.email=test@example.invalid commit -qm fixture --allow-empty
+export RELEASE_ACTOR_ID=123 PUSH_ACTOR_ID=123
 export GITHUB_REF=refs/heads/main GITHUB_REF_PROTECTED=true RELEASE_TAG=v1.0.0
 GITHUB_SHA=$(git rev-parse HEAD)
 export GITHUB_SHA TESTED_SHA="$GITHUB_SHA"
@@ -17,6 +18,9 @@ reject() {
     exit 1
   fi
 }
+reject PUSH_ACTOR_ID=456
+reject RELEASE_ACTOR_ID=
+reject RELEASE_ACTOR_ID=invalid PUSH_ACTOR_ID=invalid
 reject GITHUB_REF_PROTECTED=false
 reject GITHUB_REF=refs/tags/v1.0.0
 reject RELEASE_TAG=v1.0.0-rc
