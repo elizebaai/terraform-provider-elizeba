@@ -1,0 +1,32 @@
+name: Go tests
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      GOWORK: "off"
+      GOFLAGS: -p=1
+      GOPROXY: https://proxy.golang.org
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - run: |
+          go mod tidy -diff
+          go mod verify
+          go vet ./...
+          go test -race -mod=readonly ./...
+      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a
+        with:
+          version: v2.13.1
+          args: release --snapshot --clean --skip=sign,publish --parallelism 1
+      - run: |
+          cd dist
+          cp ../terraform-registry-manifest.json "$(awk '/_manifest.json$/{print $2}' *_SHA256SUMS)"
+          test "$(grep -c '\.zip$' *_SHA256SUMS)" -eq 6
+          sha256sum -c *_SHA256SUMS

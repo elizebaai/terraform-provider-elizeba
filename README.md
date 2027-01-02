@@ -23,9 +23,13 @@ Before publication, release the SDK, pin the released SDK version, verify the re
    environment. Use an ephemeral isolated runner group restricted to the
    reviewed release workflow, with GPG backed by an external signing agent.
    Never attach a general signing runner to public pull requests.
-3. Set SIGNING_FINGERPRINT in that environment. Enable RELEASE_ENABLED only
-   after review. Once the release workflow is installed, dispatch it on an approved vX.Y.Z tag
-   from main. It creates a draft. Verify all six downloaded ZIPs and the
+3. Set SIGNING_FINGERPRINT to the uppercase 40-character signing fingerprint
+   in that environment. Configure TERRAFORM_PUBLISHER_CLIENT_ID and the
+   TERRAFORM_PUBLISHER_PRIVATE_KEY environment secret for an App with
+   Contents write on this repository alone. Keep signing and publishing
+   credentials separate. The runner needs GPG, GitHub CLI and GNU coreutils.
+   Enable the RELEASE_ENABLED repository variable only after review.
+   Dispatch the release workflow on a protected vX.Y.Z tag from main. It creates a draft. Verify all six downloaded ZIPs and the
    protocol 6 manifest with `sha256sum -c *_SHA256SUMS`. Verify the detached
    binary signature against the registered fingerprint before publishing.
 4. Publish the reviewed GitHub release manually and connect the provider
