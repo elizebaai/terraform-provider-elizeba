@@ -3,7 +3,7 @@ module github.com/elizebaai/terraform-provider-elizeba
 go 1.26.0
 
 require (
-	github.com/elizebaai/elizeba-go v0.0.0-20270101234233-0c8cc4c0b68b
+	github.com/elizebaai/elizeba-go v0.1.0
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/terraform-plugin-framework v1.19.0
 	github.com/hashicorp/terraform-plugin-go v0.31.0

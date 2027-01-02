@@ -9,6 +9,8 @@ jobs:
   verify:
     if: github.ref_type == 'tag' && github.ref_protected && vars.RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.bundle.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -18,43 +20,77 @@ jobs:
         with:
           go-version-file: go.mod
       - run: |
+          set -euo pipefail
           [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           git merge-base --is-ancestor HEAD origin/main
           [[ $(go list -m -f '{{if not .Replace}}{{.Version}}{{end}}' github.com/elizebaai/elizeba-go) =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           go test -mod=readonly ./...
-  draft:
-    needs: verify
-    environment: registry-signing
-    runs-on: [self-hosted, registry-signing]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version-file: go.mod
       - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a
         with:
           version: v2.13.1
-          args: release --clean --skip=publish --parallelism 1
-        env:
-          SIGNING_FINGERPRINT: ${{ vars.SIGNING_FINGERPRINT }}
-      - name: Verify the signed Registry bundle before upload
-        env:
-          SIGNING_FINGERPRINT: ${{ vars.SIGNING_FINGERPRINT }}
+          args: release --clean --skip=sign,publish --parallelism 1
+      - name: Stage unsigned Registry assets
+        run: |
+          set -euo pipefail
+          prefix="terraform-provider-elizeba_${GITHUB_REF_NAME#v}"
+          mkdir bundle
+          cp dist/"${prefix}"_{darwin,linux,windows}_{amd64,arm64}.zip bundle/
+          cp terraform-registry-manifest.json "bundle/${prefix}_manifest.json"
+          cp "dist/${prefix}_SHA256SUMS" bundle/
+      - id: bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-${{ github.run_attempt }}
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 3
+  draft:
+    needs: verify
+    environment: registry-signing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - name: Verify the exact Registry asset set
         run: |
           set -euo pipefail
           cd dist
           prefix="terraform-provider-elizeba_${GITHUB_REF_NAME#v}"
-          cp ../terraform-registry-manifest.json "${prefix}_manifest.json"
           sums="${prefix}_SHA256SUMS"
+          files=("${prefix}"_{darwin,linux,windows}_{amd64,arm64}.zip "${prefix}_manifest.json")
+          printf '%s\n' "${files[@]}" "$sums" | LC_ALL=C sort |
+            diff - <(find . -mindepth 1 -print | sed 's|^./||' | LC_ALL=C sort)
+          for file in "${files[@]}" "$sums"; do
+            [[ -f "$file" && ! -L "$file" ]]
+          done
+          sha256sum "${files[@]}" | LC_ALL=C sort | diff - <(LC_ALL=C sort "$sums")
+          jq -e '.version == 1 and .metadata.protocol_versions == ["6.0"]' "${prefix}_manifest.json"
+      - name: Sign and verify checksums in an isolated keyring
+        env:
+          SIGNING_FINGERPRINT: ${{ vars.SIGNING_FINGERPRINT }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
           [[ $SIGNING_FINGERPRINT =~ ^[A-F0-9]{40}$ ]]
+          [[ -n $GPG_PRIVATE_KEY && -n $GPG_PASSPHRASE ]]
+          umask 077
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          trap 'gpgconf --kill gpg-agent || true; rm -rf "$GNUPGHOME"' EXIT
+          cd dist
+          sums="terraform-provider-elizeba_${GITHUB_REF_NAME#v}_SHA256SUMS"
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          unset GPG_PRIVATE_KEY
+          printf '%s\n' "$GPG_PASSPHRASE" |
+            gpg --batch --pinentry-mode loopback --passphrase-fd 0 --no-armor \
+              --local-user "$SIGNING_FINGERPRINT" --output "$sums.sig" --detach-sign "$sums"
+          unset GPG_PASSPHRASE
           gpg --batch --status-fd 1 --verify "$sums.sig" "$sums" |
             awk -v key="$SIGNING_FINGERPRINT" '$2=="VALIDSIG" && ($3==key || $NF==key) {ok=1} END {exit !ok}'
-          printf '%s\n' "${prefix}"_{darwin,linux,windows}_{amd64,arm64}.zip "${prefix}_manifest.json" |
-            LC_ALL=C sort | diff - <(awk '{print $2}' "$sums" | LC_ALL=C sort)
-          sha256sum --strict -c "$sums"
       - id: publisher
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         with:
