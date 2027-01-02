@@ -1,0 +1,41 @@
+version: 2
+project_name: terraform-provider-elizeba
+builds:
+  - env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    binary: '{{ .ProjectName }}_v{{ .Version }}'
+    flags: [-trimpath, -mod=readonly]
+    ldflags: ['-s -w -X main.version={{ .Version }}']
+archives:
+  - formats: [zip]
+    name_template: '{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
+    files: [LICENSE]
+release:
+  draft: true
+  github:
+    owner: elizebaai
+    name: terraform-provider-elizeba
+  extra_files:
+    - glob: terraform-registry-manifest.json
+      name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'
+checksum:
+  name_template: '{{ .ProjectName }}_{{ .Version }}_SHA256SUMS'
+  algorithm: sha256
+  extra_files:
+    - glob: terraform-registry-manifest.json
+      name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'
+signs:
+  - artifacts: checksum
+    cmd: gpg
+    args:
+      - --batch
+      - --no-armor
+      - --local-user
+      - '{{ .Env.SIGNING_FINGERPRINT }}'
+      - --output
+      - '${signature}'
+      - --detach-sign
+      - '${artifact}'
+changelog:
+  disable: true
